@@ -41,6 +41,7 @@ set_target_properties(ivp_legacy_defects_test PROPERTIES
 
 foreach(defect
     time_event
+    hull_check_budget
     car_builder
     merge_duplicate
     attach_self

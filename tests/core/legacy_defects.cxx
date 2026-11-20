@@ -1,10 +1,13 @@
 #include <ivp_physics.hxx>
 #include <ivp_cache_object.hxx>
 #include <ivp_3d_solver.hxx>
+#include <ivp_anomaly_manager.hxx>
 #include <ivp_ball.hxx>
 #include <ivp_constraint_car.hxx>
 #include <ivp_environment.hxx>
 #include <ivp_gridbuild_array.hxx>
+#include <ivp_hull_manager.hxx>
+#include <ivp_hull_manager_macros.hxx>
 #include <ivp_material.hxx>
 #include <ivp_merge_core.hxx>
 #include <ivp_object_attach.hxx>
@@ -85,6 +88,70 @@ static int test_time_event()
     CHECK(event.fired == 1);
     CHECK(std::fabs(event.fired_at - due.get_time()) < 1e-6);
     delete environment;
+    return 0;
+}
+
+class Recording_Hull_Event : public IVP_Listener_Hull
+{
+public:
+    Recording_Hull_Event() : fired(false) {}
+
+    IVP_HULL_ELEM_TYPE get_type() override { return IVP_HULL_ELEM_POLYGON; }
+
+    void hull_limit_exceeded_event(IVP_Hull_Manager *manager, IVP_HTIME) override
+    {
+        fired = true;
+        manager->remove_synapse(this);
+    }
+
+    void hull_manager_is_going_to_be_deleted_event(IVP_Hull_Manager *manager) override
+    {
+        manager->remove_synapse(this);
+    }
+
+    bool fired;
+};
+
+static int test_hull_check_budget()
+{
+    // The retail check decrements its counter after dispatching each synapse.
+    const int expected_first_pass[] = {102, 7};
+    for (int scenario = 0; scenario < 2; ++scenario)
+    {
+        Recording_Hull_Event events[105];
+        IVP_Environment *environment = make_environment("hull-check-budget-test");
+        if (scenario == 1)
+            environment->get_anomaly_limits()->max_collision_checks_per_psi = 5;
+
+        IVP_Material_Simple material(0.5, 0.0);
+        IVP_Hull_Manager *manager =
+            make_ball(environment, &material, 0.0, 0.0, 0.0, IVP_FALSE)->get_hull_manager();
+        const IVP_Time now = environment->get_current_time();
+        const int event_count = expected_first_pass[scenario] + 3;
+
+        manager->increase_hull_by_x(now, 1.0f, 1.0f, 1.0f);
+        for (int i = 0; i < event_count; ++i)
+            manager->insert_synapse(&events[i], now, 0.5);
+
+        manager->check_hull_synapses(environment);
+        bool first_pass_matches = true;
+        for (int i = 0; i < event_count; ++i)
+        {
+            // Equal keys are dispatched in reverse insertion order.
+            if (events[i].fired != (i >= 3))
+                first_pass_matches = false;
+        }
+
+        manager->increase_hull_by_x(now + 1.0, 1.0f, 1.0f, 1.0f);
+        manager->check_hull_synapses(environment);
+        const bool queue_empty = !manager->get_sorted_synapses()->has_elements();
+        const bool deferred_events_fired = events[0].fired && events[1].fired && events[2].fired;
+
+        delete environment;
+        CHECK(first_pass_matches);
+        CHECK(queue_empty);
+        CHECK(deferred_events_fired);
+    }
     return 0;
 }
 
@@ -393,6 +460,7 @@ int main(int argc, char **argv)
         return 2;
     }
     if (std::strcmp(argv[1], "time_event") == 0) return test_time_event();
+    if (std::strcmp(argv[1], "hull_check_budget") == 0) return test_hull_check_budget();
     if (std::strcmp(argv[1], "car_builder") == 0) return test_car_builder();
     if (std::strcmp(argv[1], "merge_duplicate") == 0) return test_merge_duplicate();
     if (std::strcmp(argv[1], "attach_self") == 0) return test_attach_self();

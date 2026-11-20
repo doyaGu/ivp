@@ -68,5 +68,8 @@ void IVP_Hull_Manager::reset_time(IVP_Time offset)
 
 int IVP_Hull_Manager::get_synapse_check_count(IVP_Environment *pEnvironment)
 {
-    return pEnvironment->get_anomaly_limits()->max_collision_checks_per_psi;
+    // The retail hull pass defers excess synapses to the next PSI.
+    const int hull_check_budget = 100;
+    const int anomaly_limit = pEnvironment->get_anomaly_limits()->get_max_collision_checks_per_psi();
+    return anomaly_limit < hull_check_budget ? anomaly_limit : hull_check_budget;
 }
