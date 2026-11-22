@@ -37,7 +37,7 @@ set_target_properties(ivp_arithmetic_test PROPERTIES
 add_test(NAME ivp_x87_precision COMMAND ivp_arithmetic_test)
 
 add_executable(ivp_runtime_state_test x87_runtime_state_test.cxx)
-target_link_libraries(ivp_runtime_state_test PRIVATE ivp_x87_arithmetic)
+target_link_libraries(ivp_runtime_state_test PRIVATE ivp_x87_arithmetic libx87::softfloat)
 set_target_properties(ivp_runtime_state_test PROPERTIES
     CXX_STANDARD 98 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 add_test(NAME ivp_x87_runtime_state COMMAND ivp_runtime_state_test)

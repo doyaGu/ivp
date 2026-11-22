@@ -139,3 +139,95 @@ The Win32 `/arch:IA32` consumer requirement remains part of this partial
 coverage's x87 intermediate precision and floating-point return values. Removing it requires a separate numerical
 migration and is not equivalent to disabling the software backend. The native
 backend is built without `ivu_x87.cxx` or the integer numerical dependency.
+
+## Native x86 regression tests
+
+Build `tests/numerics` directly to avoid the rest of the engine and external
+dependencies. Use CMake 3.20 or later for the commands below. Run the 32-bit
+executables directly on an Intel or AMD x86 machine (a 64-bit OS with native
+32-bit execution is suitable). Record the CPU model, compiler version, build
+configuration and both backend selections with the results. Intel and AMD
+runs are separate evidence for the hardware transcendental selections.
+
+The existing 400,000-sample `ivp_x87_fast_path` test now clears both flag stores
+before each operation and compares the union of object and host exception
+flags with SoftFloat. On the actual x86 scalar ABI, the conversion oracle also
+models the `FLD m32/m64` used to return a stored float/double: reloading a
+subnormal result adds the denormal-input flag. This is an ABI side effect, not
+a difference in the rounded value; no exception bits are globally ignored.
+
+`ivp_x87_runtime_state` adds 16 deterministic sqrt, round-to-integer and scale
+cases at all three object precisions and four rounding modes. They cover
+negative zero, nearest-even ties and their neighbors, NaNs, denormal operands,
+exact subnormal results, underflow and overflow. Only a 64-bit-nearest object
+with matching host control executes HARD instructions; other object modes
+exercise software fallback. The existing host-control-change cases are
+retained, with new checks that restoring control re-enables native dispatch
+and that host and object flags remain sticky across the switch. All deliberate
+hardware exceptions are masked; trapping/unmasked exception delivery is not
+tested.
+
+The sine/cosine checks distinguish the finite range boundary at `+-2^63`
+from infinities, NaNs and unsupported encodings. Out-of-range finite operands
+must be returned unchanged. The finite input immediately below the boundary
+is checked for range, flags and a result in `[-1,1]`, without demanding identical
+approximation bits. Five ordinary sin/cos/atan/f2xm1/fyl2x samples permit a
+significand distance of two extended ulps with the same sign/exponent and
+exception flags. That is a regression tolerance for these particular inputs,
+not an architectural error bound or a claim of cross-vendor bit identity.
+SOFT transcendental results are compared exactly.
+The existing asin/acos runtime tests are retained.
+
+On Windows, use PowerShell with Visual Studio 2022's x86 C++ tools installed:
+
+```powershell
+$modes = @(@('SOFT','SOFT'), @('HARD','HARD'), @('HARD','SOFT'), @('SOFT','HARD'))
+foreach ($mode in $modes) {
+    $a, $t = $mode
+    $dir = "build/x87-msvc-$a-$t"
+    cmake -S tests/numerics -B $dir -G "Visual Studio 17 2022" -A Win32 `
+        "-DCMAKE_CXX_FLAGS=/arch:IA32 /fp:strict" `
+        "-DIVP_X87_ARITHMETIC=$a" "-DIVP_X87_ARITHMETIC_TRANSCENDENTAL=$t"
+    if ($LASTEXITCODE) { throw "configure failed: $dir" }
+    foreach ($config in @('Debug','Release')) {
+        cmake --build $dir --config $config --parallel
+        if ($LASTEXITCODE) { throw "build failed: $dir $config" }
+        ctest --test-dir $dir -C $config --output-on-failure
+        if ($LASTEXITCODE) { throw "tests failed: $dir $config" }
+    }
+}
+```
+
+On Linux, install the compiler's 32-bit C++ runtime/development libraries
+(for example, GCC multilib and 32-bit libc development files). Run this Bash
+script once with `CXX=g++` and once with `CXX=clang++`:
+
+```bash
+set -eu
+: "${CXX:=g++}"
+flags='-m32 -march=i686 -mno-sse -mno-sse2 -mfpmath=387 -fno-fast-math -frounding-math -ftrapping-math -ffp-contract=off'
+for pair in SOFT:SOFT HARD:HARD HARD:SOFT SOFT:HARD; do
+    a=${pair%:*}; t=${pair#*:}
+    for config in Debug Release; do
+        dir="build/x87-$(basename "$CXX")-$a-$t-$config"
+        cmake -S tests/numerics -B "$dir" -G Ninja \
+            -DCMAKE_CXX_COMPILER="$CXX" -DCMAKE_BUILD_TYPE="$config" \
+            -DCMAKE_CXX_FLAGS="$flags" \
+            -DIVP_X87_ARITHMETIC="$a" -DIVP_X87_ARITHMETIC_TRANSCENDENTAL="$t"
+        cmake --build "$dir" --parallel
+        file "$dir/ivp_fast_path_test" # must identify an ELF 32-bit x86 executable
+        ctest --test-dir "$dir" --output-on-failure
+    done
+done
+```
+
+Clang needs SSE disabled to accept `-mfpmath=387` on this target. Avoid
+`-ffast-math`, MSVC `/fp:fast`, or a changed `long double` format. Release
+exercises the repository's numerical IPO setting when the compiler supports
+it; Debug provides a separate check without Release IPO.
+
+Rosetta on Apple Silicon does not provide native 32-bit x86 execution.
+An x86-64 diagnostic build that defines `_M_IX86` to reach the HARD wrappers
+bypasses the target guard and uses a different ABI and FPU-control access
+path. Its results cannot establish MSVC x86 or GCC/Clang `-m32` correctness.
+Do not add such architecture overrides to native validation builds.

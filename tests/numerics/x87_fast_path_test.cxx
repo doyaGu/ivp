@@ -12,12 +12,41 @@
 #include <cstring>
 
 #if IVP_X87_ARITHMETIC == IVP_X87_HARD
-// The host x87 raises its own exceptions, not the object's: compare values.
-#define IVP_FLAGS_MATCH(fp, status) true
+static unsigned host_flags()
+{
+    unsigned short status;
+#if defined(_MSC_VER)
+    __asm fnstsw status
 #else
-#define IVP_FLAGS_MATCH(fp, status) \
-    ((fp).get_exception_flags() == (static_cast<unsigned>((status).softfloat_exceptionFlags) & 0x3f))
+    __asm__ __volatile__("fnstsw %0" : "=m"(status) : : "memory");
 #endif
+    return status & 0x3f;
+}
+#endif
+
+static void clear_flags(IVP_X87_Arithmetic &fp)
+{
+    fp.clear_exception_flags();
+#if IVP_X87_ARITHMETIC == IVP_X87_HARD
+#if defined(_MSC_VER)
+    __asm fnclex
+#else
+    __asm__ __volatile__("fnclex" : : : "memory");
+#endif
+#endif
+}
+
+static unsigned flags(const IVP_X87_Arithmetic &fp)
+{
+#if IVP_X87_ARITHMETIC == IVP_X87_HARD
+    return fp.get_exception_flags() | host_flags();
+#else
+    return fp.get_exception_flags();
+#endif
+}
+
+#define IVP_FLAGS_MATCH(fp, status) \
+    (flags(fp) == (static_cast<unsigned>((status).softfloat_exceptionFlags) & 0x3f))
 
 namespace
 {
@@ -123,8 +152,14 @@ int main(int argc, char **argv)
     const int cases = argc > 1 ? std::atoi(argv[1]) : 400000;
 #if IVP_X87_ARITHMETIC == IVP_X87_HARD
     // The host path needs the executing FPU at the same selection.
-    const IVP_X87_Control control = {IVP_X87_Arithmetic::PRECISION_64, IVP_X87_Arithmetic::ROUND_NEAREST};
-    IVP_X87_Control::set(control);
+    const unsigned short saved_control = ivp_get_fpu_control_word();
+    ivp_set_fpu_control_word(static_cast<unsigned short>((saved_control & ~0x0f00) | 0x033f));
+    if(!ivp_x87_native_control_matches())
+    {
+        std::puts("HARD test requires the executing x87 at 64-bit nearest");
+        ivp_set_fpu_control_word(saved_control);
+        return 1;
+    }
 #endif
     IVP_X87_Arithmetic fp(IVP_X87_Arithmetic::PRECISION_64, IVP_X87_Arithmetic::ROUND_NEAREST);
     for(int i = 0; i < cases; ++i)
@@ -135,7 +170,7 @@ int main(int argc, char **argv)
 
 #define IVP_CHECK_BINARY(NAME, CALL, REFERENCE)                                                      \
         status = reference_status();                                                                 \
-        fp.clear_exception_flags();                                                                  \
+        clear_flags(fp);                                                                             \
         check(same(fp.CALL(a, b), REFERENCE(raw(a), raw(b), &status))                                \
             && IVP_FLAGS_MATCH(fp, status), \
             NAME, a, b);
@@ -146,9 +181,15 @@ int main(int argc, char **argv)
 #undef IVP_CHECK_BINARY
 
         status = reference_status();
-        fp.clear_exception_flags();
+        clear_flags(fp);
         const float narrow = fp.store_float(a);
         const uint32_t narrow_expected = extF80_to_f32(raw(a), &status);
+#if IVP_X87_ARITHMETIC == IVP_X87_HARD && (defined(__i386__) || (defined(_MSC_VER) && defined(_M_IX86)))
+        // The x86 scalar ABI reloads the stored result with FLD m32/m64.
+        // A subnormal return adds DE; model that load rather than dropping DE
+        // from every flag comparison. The x86-64 diagnostic ABI uses SSE.
+        f32_to_extF80(narrow_expected, &status);
+#endif
         uint32_t narrow_bits;
         memcpy(&narrow_bits, &narrow, sizeof(narrow_bits));
         check(narrow_bits == narrow_expected
@@ -156,9 +197,12 @@ int main(int argc, char **argv)
             "store_float", a, a);
 
         status = reference_status();
-        fp.clear_exception_flags();
+        clear_flags(fp);
         const double wide = fp.store_double(a);
         const uint64_t wide_expected = extF80_to_f64(raw(a), &status);
+#if IVP_X87_ARITHMETIC == IVP_X87_HARD && (defined(__i386__) || (defined(_MSC_VER) && defined(_M_IX86)))
+        f64_to_extF80(wide_expected, &status);
+#endif
         uint64_t wide_bits;
         memcpy(&wide_bits, &wide, sizeof(wide_bits));
         check(wide_bits == wide_expected
@@ -169,7 +213,7 @@ int main(int argc, char **argv)
         float single;
         memcpy(&single, &single_bits, sizeof(single));
         status = reference_status();
-        fp.clear_exception_flags();
+        clear_flags(fp);
         check(same(fp.load(single), f32_to_extF80(single_bits, &status))
             && IVP_FLAGS_MATCH(fp, status),
             "load(float)", a, a);
@@ -178,7 +222,7 @@ int main(int argc, char **argv)
         double value;
         memcpy(&value, &double_bits, sizeof(value));
         status = reference_status();
-        fp.clear_exception_flags();
+        clear_flags(fp);
         check(same(fp.load(value), f64_to_extF80(double_bits, &status))
             && IVP_FLAGS_MATCH(fp, status),
             "load(double)", a, a);
@@ -199,6 +243,10 @@ int main(int argc, char **argv)
         check(same(upward.multiply(a, b), extF80_mul(raw(a), raw(b), &status)), "multiply (upward)", a, b);
     }
 
+#if IVP_X87_ARITHMETIC == IVP_X87_HARD
+    clear_flags(fp);
+    ivp_set_fpu_control_word(saved_control);
+#endif
     std::printf("fast-path failures: %d\n", failures);
     return failures ? 1 : 0;
 }
