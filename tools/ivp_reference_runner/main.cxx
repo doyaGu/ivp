@@ -42,6 +42,7 @@ const char *scenario_name(ref_runner::Scenario scenario) {
         case ref_runner::SCENARIO_FAST_IMPACTS: return "fast_impacts";
         case ref_runner::SCENARIO_SPAWN_REMOVE: return "spawn_remove";
         case ref_runner::SCENARIO_LONG_RANGE: return "long_range";
+        case ref_runner::SCENARIO_HULL_BUDGET: return "hull_budget";
         case ref_runner::SCENARIO_TORQUE: return "torque";
         case ref_runner::SCENARIO_STABILIZER: return "stabilizer";
         case ref_runner::SCENARIO_FLOATING: return "floating";

@@ -90,6 +90,7 @@ static Scenario parse_scenario(const char *s, bool *ok) {
     if (!std::strcmp(s, "fast_impacts")) return SCENARIO_FAST_IMPACTS;
     if (!std::strcmp(s, "spawn_remove")) return SCENARIO_SPAWN_REMOVE;
     if (!std::strcmp(s, "long_range")) return SCENARIO_LONG_RANGE;
+    if (!std::strcmp(s, "hull_budget")) return SCENARIO_HULL_BUDGET;
     if (!std::strcmp(s, "torque")) return SCENARIO_TORQUE;
     if (!std::strcmp(s, "stabilizer")) return SCENARIO_STABILIZER;
     if (!std::strcmp(s, "floating")) return SCENARIO_FLOATING;

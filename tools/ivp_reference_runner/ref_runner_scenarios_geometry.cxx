@@ -574,6 +574,38 @@ static void setup_galton(IVP_Environment *env, SceneObjects *scene) {
     scene->count = idx;
 }
 
+/* ── hull_budget: a slab dropped onto 400 pegs (hull check limit) ─────── */
+
+/* The slab's hull manager holds a synapse for every peg, and about 400 of
+ * them run out together several times while the slab lands.  One hull check
+ * dispatches at most 100 (+2) of them and defers the rest to the next PSI
+ * (IVP_Hull_Manager::get_synapse_check_count). */
+static void setup_hull_budget(IVP_Environment *env, SceneObjects *scene) {
+    static IVP_Material_Simple mat_static(0.5, 0.3);
+    static IVP_Material_Simple mat_dyn(0.4, 0.2);
+
+    enum { PEGS_PER_ROW = 20 };
+    IVP_Compact_Ledge *ledges[1 + PEGS_PER_ROW * PEGS_PER_ROW];
+    int n = 0;
+    ledges[n++] = geo_box_ledge(3.0, 0.05, 3.0, 0.0, 1.0, 0.0);     /* floor */
+    for (int i = 0; i < PEGS_PER_ROW; ++i)                         /* peg bed */
+        for (int j = 0; j < PEGS_PER_ROW; ++j)
+            ledges[n++] = geo_box_ledge(0.04, 0.04, 0.04, -1.9 + 0.2 * (double)i, 0.91,
+                                        -1.9 + 0.2 * (double)j);
+    IVP_Compact_Surface *bed = geo_compile_soup(ledges, n, IVP_FALSE);
+
+    IVP_U_Quat q_ident; geo_quat(&q_ident, 0.0, 0.0, 0.0, 1.0);
+    int idx = 0;
+    IVP_U_Point pos0; pos0.set(0.0, 0.0, 0.0);
+    scene->objects[idx] = geo_static_polygon(env, new IVP_SurfaceManager_Polygon(bed), &mat_static, &q_ident, &pos0);
+    scene->types[idx++] = "bed";
+
+    IVP_U_Point p; p.set(0.0, 0.3, 0.0);
+    scene->objects[idx] = geo_dynamic_box(env, &mat_dyn, 2.05, 0.05, 2.05, 4.0, 5.607, 11.207, 5.607, &q_ident, &p);
+    scene->types[idx++] = "slab";
+    scene->count = idx;
+}
+
 /* ── fast_impacts: fast projectiles against thin plates ────────────────── */
 
 static void setup_fast_impacts(IVP_Environment *env, SceneObjects *scene) {
@@ -867,6 +899,10 @@ bool setup_geometry_scenarios(Scenario scenario, IVP_Environment *env, SceneObje
     }
     if (scenario == SCENARIO_FAST_IMPACTS) {
         setup_fast_impacts(env, scene);
+        return true;
+    }
+    if (scenario == SCENARIO_HULL_BUDGET) {
+        setup_hull_budget(env, scene);
         return true;
     }
     if (scenario == SCENARIO_SPAWN_REMOVE) {

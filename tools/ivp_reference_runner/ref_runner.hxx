@@ -49,6 +49,7 @@ enum Scenario {
     SCENARIO_FAST_IMPACTS = 206,
     SCENARIO_SPAWN_REMOVE = 207,
     SCENARIO_LONG_RANGE = 208,
+    SCENARIO_HULL_BUDGET = 209,
 
     /* controllers2: ref_runner_scenarios_controllers2.cxx */
     SCENARIO_TORQUE = 300,
