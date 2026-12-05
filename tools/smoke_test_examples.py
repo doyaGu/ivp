@@ -17,6 +17,8 @@ Usage:
     python smoke_test_examples.py [--build-dir DIR] [--timeout SECS]
                                   [--cmake-file FILE] [--verbose] [--list]
 """
+from __future__ import annotations
+
 import argparse
 import os
 import re

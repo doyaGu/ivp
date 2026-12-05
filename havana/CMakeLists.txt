@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.25)
 
 set(HAVANA_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 set(HAVOK_ROOT ${HAVANA_DIR}/havok)

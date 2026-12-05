@@ -1,5 +1,5 @@
 # Ipion Virtual Physics
-cmake_minimum_required(VERSION 3.12)
+cmake_minimum_required(VERSION 3.25)
 project(ivp VERSION 1.0.0 LANGUAGES CXX)
 
 # Determine if IVP is built as a subproject (using add_subdirectory) or standalone

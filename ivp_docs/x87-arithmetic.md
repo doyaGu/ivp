@@ -143,7 +143,7 @@ backend is built without `ivu_x87.cxx` or the integer numerical dependency.
 ## Native x86 regression tests
 
 Build `tests/numerics` directly to avoid the rest of the engine and external
-dependencies. Use CMake 3.20 or later for the commands below. Run the 32-bit
+dependencies. Use CMake 3.25 or later for the commands below. Run the 32-bit
 executables directly on an Intel or AMD x86 machine (a 64-bit OS with native
 32-bit execution is suitable). Record the CPU model, compiler version, build
 configuration and both backend selections with the results. Intel and AMD

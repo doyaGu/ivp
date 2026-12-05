@@ -13,7 +13,7 @@ targets defined by the root project; they are not a standalone CMake project.
 
 Dependencies:
 
-- CMake 3.20 or newer, a C99 compiler, and a C++98 compiler.
+- CMake 3.25 or newer, a C99 compiler, and a C++98 compiler.
 - SDL3: an installed CMake package is preferred. If unavailable, CMake fetches
   SDL `release-3.2.0` and builds its shared library.
 - Nuklear: set `NUKLEAR_DIR` to a checkout containing `nuklear.h`. The default
@@ -60,7 +60,7 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-These tests require Python 3.10 or newer. They cover object deletion followed
+These tests require Python 3.9 or newer. They cover object deletion followed
 by scene reset using real engine objects, renderer cleanup with injected shader
 failures, and smoke-result classification. A reset restores surviving objects
 and the camera; it does not recreate deleted objects.

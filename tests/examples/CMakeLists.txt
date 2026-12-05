@@ -11,7 +11,7 @@ endif()
 configure_ivp_sample_target(ivp_sample_renderer_failure_test)
 add_test(NAME ivp_sample_renderer_failure COMMAND ivp_sample_renderer_failure_test)
 
-find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
 add_test(NAME ivp_sample_smoke_results
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_smoke_test_examples.py"
 )
