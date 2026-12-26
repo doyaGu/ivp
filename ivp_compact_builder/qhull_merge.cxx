@@ -547,30 +547,90 @@ boolT qh_checkzero (boolT testall) {
   return False;
 } /* checkzero */
 
-/*-<a                             href="qh-c.htm#merge"
-  >-------------------------------</a><a name="compareangle">-</a>
-  
-  qh_compareangle( angle1, angle2 )
-    used by qsort() to order merges by angle
-*/
-static int qh_compareangle(const void *p1, const void *p2) {
-  mergeT *a= *((mergeT **)p1), *b= *((mergeT **)p2);
- 
-  return ((a->angle > b->angle) ? 1 : -1);
-} /* compareangle */
+/* Merge ordering adapted from libivp/src/builder/qhull_ipion/qhull_merge.c.
+MIT License
 
-/*-<a                             href="qh-c.htm#merge"
-  >-------------------------------</a><a name="comparemerge">-</a>
-  
-  qh_comparemerge( merge1, merge2 )
-    used by qsort() to order merges
-*/
-static int qh_comparemerge(const void *p1, const void *p2) {
-  mergeT *a= *((mergeT **)p1), *b= *((mergeT **)p2);
- 
-  return (a->type - b->type);
-} /* comparemerge */
+Copyright (c) 2026 doyaGu
 
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+static bool qh_merge_greater(const mergeT *a, const mergeT *b, bool by_angle) {
+  return by_angle ? a->angle > b->angle : a->type > b->type;
+}
+
+static void qh_swap_merges(mergeT **items, int a, int b) {
+  mergeT *entry = items[a];
+  items[a] = items[b];
+  items[b] = entry;
+}
+
+/* The retail hull builder's partition and selection order determines which
+   ridge is merged first when two candidates have the same angle. */
+static void qh_sort_merge_range(mergeT **items, int count, bool by_angle) {
+  while (count > 8) {
+    int pivot = count / 2;
+    const int last = count - 1;
+    if (qh_merge_greater(items[0], items[pivot], by_angle))
+      qh_swap_merges(items, 0, pivot);
+    if (qh_merge_greater(items[0], items[last], by_angle))
+      qh_swap_merges(items, 0, last);
+    if (qh_merge_greater(items[pivot], items[last], by_angle))
+      qh_swap_merges(items, pivot, last);
+
+    int left = 0, right = last;
+    for (;;) {
+      do {
+        ++left;
+      } while (left < count && (left == pivot || !qh_merge_greater(items[left], items[pivot], by_angle)));
+      do {
+        --right;
+      } while (right > pivot && qh_merge_greater(items[right], items[pivot], by_angle));
+      if (left > right)
+        break;
+      qh_swap_merges(items, left, right);
+      if (right == pivot)
+        pivot = left;
+    }
+    while (right > 0 && (right == pivot || (!by_angle && items[right]->type == items[pivot]->type)))
+      --right;
+
+    const int lower_count = right + 1;
+    const int upper_count = count - left;
+    if (lower_count < upper_count) {
+      qh_sort_merge_range(items, lower_count, by_angle);
+      items += left;
+      count = upper_count;
+    } else {
+      qh_sort_merge_range(items + left, upper_count, by_angle);
+      count = lower_count;
+    }
+  }
+
+  for (int last = count - 1; last > 0; --last) {
+    int highest = 0;
+    for (int i = 1; i <= last; ++i) {
+      if (qh_merge_greater(items[i], items[highest], by_angle))
+        highest = i;
+    }
+    qh_swap_merges(items, highest, last);
+  }
+}
 /*-<a                             href="qh-c.htm#merge"
   >-------------------------------</a><a name="comparevisit">-</a>
   
@@ -1161,10 +1221,7 @@ void qh_getmergeset(facetT *facetlist) {
     }
   }
   nummerges= qh_setsize (qh facet_mergeset);
-  if (qh ANGLEmerge)
-    qsort(SETaddr_(qh facet_mergeset, mergeT), nummerges,sizeof(mergeT *),qh_compareangle);
-  else
-    qsort(SETaddr_(qh facet_mergeset, mergeT), nummerges,sizeof(mergeT *),qh_comparemerge);
+  qh_sort_merge_range(SETaddr_(qh facet_mergeset, mergeT), nummerges, qh ANGLEmerge != 0);
   if (qh POSTmerging) {
     zadd_(Zmergesettot2, nummerges);
   }else {
@@ -1226,10 +1283,7 @@ void qh_getmergeset_initial (facetT *facetlist) {
       ridge->tested= True;
   }
   nummerges= qh_setsize (qh facet_mergeset);
-  if (qh ANGLEmerge)
-    qsort(SETaddr_(qh facet_mergeset, mergeT), nummerges,sizeof(mergeT *),qh_compareangle);
-  else
-    qsort(SETaddr_(qh facet_mergeset, mergeT), nummerges,sizeof(mergeT *),qh_comparemerge);
+  qh_sort_merge_range(SETaddr_(qh facet_mergeset, mergeT), nummerges, qh ANGLEmerge != 0);
   if (qh POSTmerging) {
     zadd_(Zmergeinittot2, nummerges);
   }else {
