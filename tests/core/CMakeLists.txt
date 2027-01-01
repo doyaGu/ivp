@@ -46,6 +46,10 @@ set_target_properties(ivp_legacy_defects_test PROPERTIES
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
 )
+if(DEFINED IVP_TEST_GYROSCOPIC_STEP_REFERENCE)
+    target_compile_definitions(ivp_legacy_defects_test PRIVATE
+        "IVP_TEST_GYROSCOPIC_STEP_REFERENCE=${IVP_TEST_GYROSCOPIC_STEP_REFERENCE}")
+endif()
 
 foreach(defect
     time_event

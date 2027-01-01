@@ -700,6 +700,15 @@ static int test_collision_speed()
 
 static int test_gyroscopic_step()
 {
+#ifndef IVP_TEST_GYROSCOPIC_STEP_REFERENCE
+#define IVP_TEST_GYROSCOPIC_STEP_REFERENCE -6.366503238678f, -0.05660331308179824, 21.4585781097f
+#endif
+    const struct
+    {
+        float velocity_y;
+        double quaternion_y;
+        float angular_speed;
+    } expected = { IVP_TEST_GYROSCOPIC_STEP_REFERENCE };
     IVP_Environment *environment = make_environment("gyroscopic-step-test");
     IVP_U_Point gravity(0, 0, 0);
     environment->set_gravity(&gravity);
@@ -710,10 +719,9 @@ static int test_gyroscopic_step()
     CHECK(!core->rot_inertias_are_equal);
     core->rot_speed.set(12.73f, -8.153f, 15.19f);
     environment->simulate_dtime(1.0 / 66.0);
-    // The third substep loses one ULP in Y if the inertia products are float.
-    CHECK(core->rot_speed.k[1] == -6.366503238678f);
-    CHECK(std::fabs(core->q_world_f_core_next_psi.y + 0.05660331308179824) < 1e-14);
-    CHECK(core->abs_omega == 21.4585781097f);
+    CHECK(core->rot_speed.k[1] == expected.velocity_y);
+    CHECK(std::fabs(core->q_world_f_core_next_psi.y - expected.quaternion_y) < 1e-14);
+    CHECK(core->abs_omega == expected.angular_speed);
     delete environment;
     return 0;
 }
